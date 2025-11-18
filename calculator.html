@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Calculator — CodeAlpha</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --panel:#0b1220;
+      --accent:#7c3aed;
+      --muted:#94a3b8;
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter,Segoe UI,system-ui,Roboto,"Helvetica Neue",Arial;
+      background:linear-gradient(180deg,var(--bg) 0%, #071126 100%);
+      display:flex;align-items:center;justify-content:center;padding:24px; color:#e6eef8;
+    }
+    .calculator{
+      width:360px; max-width:96vw;
+      background:linear-gradient(180deg,var(--panel), rgba(14,20,30,0.9));
+      border-radius:16px; padding:18px; box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+      backdrop-filter: blur(6px);
+    }
+    .display{
+      background:var(--glass); padding:14px; border-radius:10px; margin-bottom:12px;
+      min-height:64px; display:flex;flex-direction:column; justify-content:center;
+    }
+    .expr{font-size:20px; color:var(--muted); word-break:break-all;}
+    .result{font-size:28px; font-weight:600; margin-top:4px;}
+    .kbd{
+      display:grid; grid-template-columns: repeat(4,1fr); gap:10px;
+    }
+    button.key{
+      padding:14px; border-radius:10px; border:0; font-size:18px; font-weight:600;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.05));
+      color:inherit; cursor:pointer; box-shadow: 0 6px 14px rgba(2,6,23,0.5);
+      transition: transform .08s ease, box-shadow .12s ease;
+    }
+    button.key:active{ transform: translateY(2px); }
+    button.op{ color:var(--panel); background:linear-gradient(180deg,var(--accent), #5b21b6); }
+    button.span2{ grid-column: span 2; }
+    .muted{ color:var(--muted); font-weight:600; }
+    .footer{ margin-top:12px; text-align:center; color:var(--muted); font-size:13px; }
+    @media (max-width:420px){ .result{font-size:24px;} .expr{font-size:16px} }
+    /* focus styles for accessibility */
+    button.key:focus{ outline:3px solid rgba(124,58,237,0.18); outline-offset:2px; }
+  </style>
+</head>
+<body>
+  <main class="calculator" role="application" aria-label="Calculator">
+    <div class="display" aria-live="polite">
+      <div class="expr" id="expression">0</div>
+      <div class="result" id="result">0</div>
+    </div>
+
+    <div class="kbd" role="group" aria-label="Calculator keypad">
+      <button class="key" data-val="7" aria-label="7">7</button>
+      <button class="key" data-val="8" aria-label="8">8</button>
+      <button class="key" data-val="9" aria-label="9">9</button>
+      <button class="key op" data-val="/" aria-label="divide">÷</button>
+
+      <button class="key" data-val="4" aria-label="4">4</button>
+      <button class="key" data-val="5" aria-label="5">5</button>
+      <button class="key" data-val="6" aria-label="6">6</button>
+      <button class="key op" data-val="*" aria-label="multiply">×</button>
+
+      <button class="key" data-val="1" aria-label="1">1</button>
+      <button class="key" data-val="2" aria-label="2">2</button>
+      <button class="key" data-val="3" aria-label="3">3</button>
+      <button class="key op" data-val="-" aria-label="minus">−</button>
+
+      <button class="key" data-val="0" aria-label="0">0</button>
+      <button class="key" data-val="." aria-label="decimal">.</button>
+      <button class="key" id="equals" class="op" data-val="=" aria-label="equals">=</button>
+      <button class="key op" data-val="+" aria-label="plus">+</button>
+
+      <button class="key span2" id="clear" data-val="C" aria-label="clear">C</button>
+      <button class="key" id="back" data-val="back" aria-label="backspace">⌫</button>
+      <button class="key op" id="plusminus" data-val="pm" aria-label="plus minus">±</button>
+    </div>
+
+    <div class="footer">Tip: Use keyboard (numbers, + - * /). Enter = evaluate, Backspace delete, Esc clear.</div>
+  </main>
+
+  <script>
+    (function(){
+      const exprEl = document.getElementById('expression');
+      const resEl = document.getElementById('result');
+      const keys = Array.from(document.querySelectorAll('button.key'));
+      let expr = '';
+
+      function updateDisplays(){
+        exprEl.textContent = expr || '0';
+        try{
+          const safe = sanitizeExpression(expr);
+          if(safe.trim() === ''){ resEl.textContent = '0'; return }
+          // Evaluate using Function (safer than eval in some contexts) but still only for arithmetic
+          const val = Function('return ('+safe+')')();
+          if(typeof val === 'number' && isFinite(val)){
+            resEl.textContent = formatNumber(val);
+          } else {
+            resEl.textContent = 'Error';
+          }
+        } catch(e){ resEl.textContent = '—' }
+      }
+
+      function formatNumber(n){
+        // show up to 10 decimal places, trim trailing zeros
+        if(Number.isInteger(n)) return String(n);
+        return parseFloat(n.toFixed(10)).toString();
+      }
+
+      function sanitizeExpression(s){
+        // allow digits, parentheses, operators + - * / . and spaces
+        // replace unicode multi/divide signs with js operators
+        const mapped = s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+        // Remove any disallowed characters
+        const cleaned = mapped.replace(/[^0-9+\-*/(). ]+/g,'');
+        return cleaned;
+      }
+
+      function append(char){
+        // prevent two operators in a row (except when starting with -)
+        if(/[+\-*/.]/.test(char)){
+          if(expr === '' && char === '-') { expr = '-'; return }
+          if(expr.slice(-1) === ' ' || /[+\-*/.]/.test(expr.slice(-1))){
+            // replace last operator with new operator (except dot)
+            if(char === '.') { // allow e.g. 3.1
+              if(/[0-9]$/.test(expr)) expr += '.'; // only if previous is digit
+            } else {
+              // replace operator
+              expr = expr.replace(/[+\-*/.]+$/,'');
+              expr += char;
+            }
+            return;
+          }
+        }
+        expr += char;
+      }
+
+      function clearAll(){ expr = ''; updateDisplays(); }
+      function backspace(){ expr = expr.slice(0,-1); updateDisplays(); }
+      function evaluateNow(){
+        try{
+          const safe = sanitizeExpression(expr);
+          if(safe.trim() === '') return;
+          const val = Function('return ('+safe+')')();
+          if(typeof val === 'number' && isFinite(val)){
+            expr = String(formatNumber(val));
+            updateDisplays();
+          } else {
+            resEl.textContent = 'Error';
+          }
+        } catch(e){ resEl.textContent = 'Error' }
+      }
+
+      // Wire buttons
+      keys.forEach(k=>{
+        k.addEventListener('click', ()=>{
+          const v = k.dataset.val;
+          if(!v) return;
+          if(v === 'C'){ clearAll(); return }
+          if(v === 'back'){ backspace(); return }
+          if(v === '='){ evaluateNow(); return }
+          if(v === 'pm'){
+            // toggle sign of the last number
+            expr = togglePlusMinus(expr);
+            updateDisplays();
+            return;
+          }
+          append(v);
+          updateDisplays();
+        });
+      });
+
+      // Keyboard support
+      window.addEventListener('keydown', (ev)=>{
+        const k = ev.key;
+        if(/^[0-9]$/.test(k)){ append(k); updateDisplays(); ev.preventDefault(); return }
+        if(k === 'Enter') { evaluateNow(); ev.preventDefault(); return }
+        if(k === 'Backspace'){ backspace(); ev.preventDefault(); return }
+        if(k === 'Escape'){ clearAll(); ev.preventDefault(); return }
+        if(k === '.') { append('.'); updateDisplays(); ev.preventDefault(); return }
+        if(k === '+' || k === '-' || k === '*' || k === '/') { append(k); updateDisplays(); ev.preventDefault(); return }
+      });
+
+      function togglePlusMinus(s){
+        // find last number in expression and toggle its sign
+        const match = s.match(/(.*?)([\d.]+)\s*$/);
+        if(!match) return s;
+        const prefix = match[1];
+        const num = match[2];
+        if(prefix.slice(-1) === '-'){
+          // if there's a subtract right before number, remove the '-'
+          return prefix.slice(0,-1) + '+' + num;
+        }
+        if(prefix.slice(-1) === '+'){
+          return prefix.slice(0,-1) + '-' + num;
+        }
+        // otherwise insert unary -
+        return prefix + '(-' + num + ')';
+      }
+
+      // init
+      updateDisplays();
+
+      // Expose for debugging if needed
+      window._calc = { get expr(){ return expr }, setExpr(v){ expr = String(v); updateDisplays(); } };
+    })();
+  </script>
+</body>
+</html>
